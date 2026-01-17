@@ -3,7 +3,8 @@
 import { createCategory } from '@/lib/db/categories'
 import { createAd } from '@/lib/db/ads'
 import { createRipNews } from '@/lib/db/rip-news'
-import { getCurrentUserProfile } from '@/lib/db/profile'
+import { getCurrentUserProfile, getAllUsers, updateUserProfile } from '@/lib/db/profile'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { revalidatePath } from 'next/cache'
 
 export async function addCategory(formData: FormData) {
@@ -136,5 +137,187 @@ export async function addRipNews(formData: FormData) {
     return { success: true, message: 'RIP News added successfully' }
   } catch (error: any) {
     return { success: false, message: error.message || 'Failed to add RIP News' }
+  }
+}
+
+export async function getUsers() {
+  const profile = await getCurrentUserProfile()
+  
+  if (!profile || (profile.role !== 'editor' && profile.role !== 'admin')) {
+    throw new Error('Unauthorized: Editor or Admin access required')
+  }
+
+  try {
+    const users = await getAllUsers()
+    return { success: true, data: users }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Failed to fetch users' }
+  }
+}
+
+export async function updateUser(formData: FormData) {
+  const profile = await getCurrentUserProfile()
+  
+  if (!profile || (profile.role !== 'editor' && profile.role !== 'admin')) {
+    throw new Error('Unauthorized: Editor or Admin access required')
+  }
+
+  const userId = formData.get('user_id') as string
+  const fullName = formData.get('full_name') as string | null
+  const email = formData.get('email') as string | null
+  const role = formData.get('role') as 'reporter' | 'editor' | 'admin' | null
+  const bio = formData.get('bio') as string | null
+  const avatarUrl = formData.get('avatar_url') as string | null
+  const credentials = formData.get('credentials') as string | null
+
+  if (!userId) {
+    throw new Error('User ID is required')
+  }
+
+  // Only admins can change roles
+  if (role && profile.role !== 'admin') {
+    throw new Error('Unauthorized: Only admins can change user roles')
+  }
+
+  try {
+    const updates: any = {}
+    if (fullName !== null) updates.full_name = fullName || null
+    if (email !== null) updates.email = email || null
+    if (role && profile.role === 'admin') updates.role = role
+    if (bio !== null) updates.bio = bio || null
+    if (avatarUrl !== null) updates.avatar_url = avatarUrl || null
+    if (credentials !== null) updates.credentials = credentials || null
+
+    await updateUserProfile(userId, updates)
+    
+    revalidatePath('/editor/management')
+    return { success: true, message: 'User updated successfully' }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Failed to update user' }
+  }
+}
+
+export async function createUser(formData: FormData) {
+  const profile = await getCurrentUserProfile()
+  
+  if (!profile || (profile.role !== 'editor' && profile.role !== 'admin')) {
+    throw new Error('Unauthorized: Editor or Admin access required')
+  }
+
+  const email = formData.get('email') as string
+  const password = formData.get('password') as string
+  const fullName = formData.get('full_name') as string | null
+  const role = formData.get('role') as 'reporter' | 'editor' | 'admin'
+  const bio = formData.get('bio') as string | null
+  const avatarUrl = formData.get('avatar_url') as string | null
+  const credentials = formData.get('credentials') as string | null
+
+  if (!email || !password) {
+    throw new Error('Email and password are required')
+  }
+
+  if (!role) {
+    throw new Error('Role is required')
+  }
+
+  // Only admins can create admin users
+  if (role === 'admin' && profile.role !== 'admin') {
+    throw new Error('Unauthorized: Only admins can create admin users')
+  }
+
+  try {
+    const adminClient = createAdminClient()
+    
+    // Create user in auth.users
+    const { data: authData, error: authError } = await adminClient.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true, // Auto-confirm email
+      user_metadata: {
+        full_name: fullName || '',
+        role: role
+      }
+    })
+
+    if (authError) throw authError
+    if (!authData.user) throw new Error('Failed to create user')
+
+    // The trigger should automatically create the profile, but we'll update it with additional fields
+    // Make sure to set the role in the profile table (not just metadata)
+    const { error: profileError } = await adminClient
+      .from('profiles')
+      .update({
+        email: email,
+        full_name: fullName || null,
+        role: role, // Ensure role is set in profile
+        bio: bio || null,
+        avatar_url: avatarUrl || null,
+        credentials: credentials || null,
+      })
+      .eq('id', authData.user.id)
+
+    if (profileError) {
+      // If profile update fails, try to insert it manually
+      const { error: insertError } = await adminClient
+        .from('profiles')
+        .insert({
+          id: authData.user.id,
+          email: email,
+          full_name: fullName || null,
+          role: role,
+          bio: bio || null,
+          avatar_url: avatarUrl || null,
+          credentials: credentials || null,
+        })
+      
+      if (insertError) {
+        console.error('Failed to create/update profile:', insertError)
+        // Don't fail the whole operation, but log the error
+      }
+    }
+    
+    revalidatePath('/editor/management')
+    return { 
+      success: true, 
+      message: 'User created successfully. They can now log in with the provided email and password.',
+      data: { userId: authData.user.id, email }
+    }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Failed to create user' }
+  }
+}
+
+export async function updateUserPassword(formData: FormData) {
+  const profile = await getCurrentUserProfile()
+  
+  if (!profile || profile.role !== 'admin') {
+    throw new Error('Unauthorized: Admin access required')
+  }
+
+  const userId = formData.get('user_id') as string
+  const newPassword = formData.get('new_password') as string
+
+  if (!userId || !newPassword) {
+    throw new Error('User ID and new password are required')
+  }
+
+  if (newPassword.length < 6) {
+    throw new Error('Password must be at least 6 characters long')
+  }
+
+  try {
+    const adminClient = createAdminClient()
+    
+    // Update user password using admin API
+    const { error } = await adminClient.auth.admin.updateUserById(userId, {
+      password: newPassword
+    })
+
+    if (error) throw error
+    
+    revalidatePath('/editor/management')
+    return { success: true, message: 'Password updated successfully' }
+  } catch (error: any) {
+    return { success: false, message: error.message || 'Failed to update password' }
   }
 }

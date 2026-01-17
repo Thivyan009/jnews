@@ -1,13 +1,29 @@
 "use client"
 
 import Link from "next/link"
-import { usePathname } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 import { LayoutDashboard, FileText, Settings, Users, LogOut } from "lucide-react"
+import { createClient } from "@/lib/supabase/client"
+import { toast } from "sonner"
 
 export function EditorSidebar() {
   const pathname = usePathname()
+  const router = useRouter()
 
   const isActive = (path: string) => pathname === path
+
+  const handleSignOut = async () => {
+    const supabase = createClient()
+    const { error } = await supabase.auth.signOut()
+    
+    if (error) {
+      toast.error(error.message || "Failed to sign out")
+    } else {
+      toast.success("Signed out successfully")
+      router.push("/")
+      router.refresh()
+    }
+  }
 
   return (
     <aside className="w-64 bg-sidebar border-r border-sidebar-border h-screen sticky top-0 flex flex-col">
@@ -79,7 +95,10 @@ export function EditorSidebar() {
       </nav>
 
       <div className="p-4 border-t border-sidebar-border">
-        <button className="w-full flex items-center gap-3 px-4 py-3 rounded-md text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/10 transition-colors">
+        <button 
+          onClick={handleSignOut}
+          className="w-full flex items-center gap-3 px-4 py-3 rounded-md text-sm font-medium text-sidebar-foreground hover:bg-sidebar-accent/10 transition-colors"
+        >
           <LogOut className="w-5 h-5" />
           Sign Out
         </button>

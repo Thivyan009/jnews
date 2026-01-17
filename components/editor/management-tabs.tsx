@@ -8,10 +8,15 @@ import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { addCategory, addCustomAd, addRipNews } from "@/app/editor/management/actions"
+import { UserManagement } from "@/components/editor/user-management"
 import { toast } from "sonner"
-import { Tag, Megaphone, Heart } from "lucide-react"
+import { Tag, Megaphone, Heart, Users } from "lucide-react"
 
-export function ManagementTabs() {
+interface ManagementTabsProps {
+  currentUserRole?: 'reporter' | 'editor' | 'admin'
+}
+
+export function ManagementTabs({ currentUserRole = 'reporter' }: ManagementTabsProps) {
   const [isSubmitting, setIsSubmitting] = useState(false)
 
   const handleAddCategory = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -78,8 +83,12 @@ export function ManagementTabs() {
   }
 
   return (
-    <Tabs defaultValue="categories" className="w-full">
+    <Tabs defaultValue="users" className="w-full">
       <TabsList className="mb-6">
+        <TabsTrigger value="users" className="flex items-center gap-2">
+          <Users className="w-4 h-4" />
+          Users
+        </TabsTrigger>
         <TabsTrigger value="categories" className="flex items-center gap-2">
           <Tag className="w-4 h-4" />
           Categories
@@ -93,6 +102,10 @@ export function ManagementTabs() {
           RIP News
         </TabsTrigger>
       </TabsList>
+
+      <TabsContent value="users">
+        <UserManagement currentUserRole={currentUserRole} />
+      </TabsContent>
 
       <TabsContent value="categories">
         <Card className="p-6">

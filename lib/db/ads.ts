@@ -16,12 +16,13 @@ export async function getAllAds() {
 export async function getActiveAds(adType?: string) {
   const supabase = await createClient()
   
+  const now = new Date().toISOString()
+  
+  // Build base query with is_active filter
   let query = supabase
     .from('custom_ads')
     .select('*')
     .eq('is_active', true)
-    .or(`start_date.is.null,start_date.lte.${new Date().toISOString()}`)
-    .or(`end_date.is.null,end_date.gte.${new Date().toISOString()}`)
     .order('created_at', { ascending: false })
 
   if (adType) {
@@ -31,7 +32,18 @@ export async function getActiveAds(adType?: string) {
   const { data, error } = await query
 
   if (error) throw error
-  return (data || []) as CustomAd[]
+  
+  // Filter ads by date range in memory
+  // Ads are active if:
+  // - start_date is null or start_date <= now
+  // - end_date is null or end_date >= now
+  const filtered = (data || []).filter(ad => {
+    const startValid = !ad.start_date || new Date(ad.start_date) <= new Date(now)
+    const endValid = !ad.end_date || new Date(ad.end_date) >= new Date(now)
+    return startValid && endValid
+  })
+  
+  return filtered as CustomAd[]
 }
 
 export async function createAd(ad: Omit<CustomAd, 'id' | 'created_at' | 'updated_at' | 'click_count' | 'view_count'>) {

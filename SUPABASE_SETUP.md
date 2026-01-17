@@ -15,6 +15,7 @@ Supabase has been installed and configured in this project. Follow these steps t
 2. Copy the following values:
    - **Project URL** (under "Project URL")
    - **anon/public key** (under "Project API keys")
+   - **service_role key** (under "Project API keys" - **⚠️ Keep this secret!**)
 
 ## 3. Set Up Environment Variables
 
@@ -23,9 +24,12 @@ Create a `.env.local` file in the root of this project with the following conten
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your-project-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-service-role-key
 ```
 
-Replace `your-project-url` and `your-anon-key` with the values you copied from Supabase.
+Replace the values with those you copied from Supabase.
+
+**⚠️ Important:** The `SUPABASE_SERVICE_ROLE_KEY` is used for admin operations like creating users. Never expose this key in client-side code. It should only be used in server-side code.
 
 ## 4. Usage
 

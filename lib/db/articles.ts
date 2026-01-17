@@ -151,7 +151,7 @@ export async function getArticlesByAuthor(authorId: string, status?: ArticleStat
     .select(`
       *,
       category:categories(*),
-      primary_region:regions(*)
+      primary_region:regions!articles_primary_region_id_fkey(*)
     `)
     .eq('author_id', authorId)
     .order('created_at', { ascending: false })
@@ -265,6 +265,7 @@ export async function updateArticle(
     image_caption?: string
     status?: ArticleStatus
     editor_notes?: string
+    last_edited_by?: string
     topic_ids?: string[]
     region_ids?: string[]
   }
@@ -293,6 +294,7 @@ export async function updateArticle(
     }
   }
   if (updates.editor_notes !== undefined) updateData.editor_notes = updates.editor_notes
+  if (updates.last_edited_by !== undefined) updateData.last_edited_by = updates.last_edited_by
 
   const { data, error } = await supabase
     .from('articles')
@@ -436,15 +438,32 @@ export async function getRIPArticles(limit = 10) {
   const supabase = await createClient()
   
   // First try to find RIP/Obituary category by slug or name
-  const { data: category } = await supabase
+  // Try exact slug matches first
+  const { data: slugMatches } = await supabase
     .from('categories')
     .select('id')
-    .or('slug.eq.rip,slug.eq.obituary,slug.eq.funeral,name.ilike.%rip%,name.ilike.%obituary%,name.ilike.%funeral%')
+    .in('slug', ['rip', 'obituary', 'funeral'])
     .limit(1)
-    .single()
-
+  
+  let category = slugMatches?.[0] || null
+  
+  // If no exact slug match, fetch categories and filter by name in memory
   if (!category) {
-    // If no RIP category exists, return empty array
+    const { data: allCategories } = await supabase
+      .from('categories')
+      .select('id, name')
+    
+    if (allCategories) {
+      const ripCategory = allCategories.find((cat: any) => {
+        const name = (cat.name || '').toLowerCase()
+        return name.includes('rip') || name.includes('obituary') || name.includes('funeral')
+      })
+      category = ripCategory || null
+    }
+  }
+
+  // If no RIP category exists, return empty array
+  if (!category) {
     return []
   }
 

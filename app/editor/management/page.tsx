@@ -15,7 +15,7 @@ import {
 export default async function ManagementPage() {
   const profile = await getCurrentUserProfile()
   
-  if (!profile || profile.role !== 'admin') {
+  if (!profile || (profile.role !== 'editor' && profile.role !== 'admin')) {
     redirect("/auth/signin")
   }
 
@@ -42,7 +42,7 @@ export default async function ManagementPage() {
         </div>
 
         <div className="p-6 max-w-6xl">
-          <ManagementTabs />
+          <ManagementTabs currentUserRole={profile.role} />
         </div>
       </main>
     </div>
